@@ -64,6 +64,8 @@ export const createOpportunitySchema = z.object({
   applicationUrl: z.string(),
   benefits: z.array(z.string()),
   gender: z.enum(["male", "female", "other", "all"] as const),
+  status: z.enum(["draft", "active", "closed"]).optional(),
+  publicationStatus: z.enum(["draft", "published"]).optional(),
 });
 
 export const editOpportunitySchema = z.object({

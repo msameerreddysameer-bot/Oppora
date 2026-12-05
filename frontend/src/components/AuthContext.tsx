@@ -1,4 +1,5 @@
 import api from "@/services/api";
+import { buildLoginUrlWithRedirect } from "@/lib/authRedirect";
 import { createContext, useContext, useEffect, useState } from "react";
 
 interface IUser {
@@ -135,7 +136,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         window.location.pathname !== "/login" &&
         window.location.pathname !== "/"
       ) {
-        window.location.href = "/login";
+        window.location.href = buildLoginUrlWithRedirect(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        );
       }
     };
     window.addEventListener("auth-session-expired", handleSessionExpired);

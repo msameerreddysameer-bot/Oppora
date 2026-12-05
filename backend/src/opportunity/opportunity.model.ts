@@ -145,6 +145,10 @@ const opportunitySchema = new Schema<Iopportunity>(
       default: "draft",
       index: true,
     },
+    notificationSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

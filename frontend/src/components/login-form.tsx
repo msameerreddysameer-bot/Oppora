@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { login } from "@/services/authApi";
 import { useAuth } from "@/components/AuthContext";
+import { getSafeRedirectPath } from "@/lib/authRedirect";
 
 interface ToastNotification {
   type: "success" | "error" | "info" | "warning";
@@ -122,10 +123,7 @@ export function LoginForm({
       // ----------------------------------------------------------------------
       // 1. Resolve user payload from login response
       const userPayload =
-        response?.data?.user ||
-        response?.user ||
-        response?.data ||
-        response;
+        response?.data?.user || response?.user || response?.data || response;
 
       const rawRole = (
         userPayload?.role ||
@@ -165,10 +163,16 @@ export function LoginForm({
         .toLowerCase()
         .trim();
 
+      const isAdmin =
+        effectiveRole === "admin" || effectiveRole === "administrator";
+      const safeRedirect = getSafeRedirectPath(
+        location.search,
+        location.state,
+        isAdmin
+      );
+
       const targetDashboard =
-        effectiveRole === "admin" || effectiveRole === "administrator"
-          ? "/admin"
-          : "/discover";
+        safeRedirect || (isAdmin ? "/admin" : "/discover");
 
       setTimeout(() => {
         navigate(targetDashboard, { replace: true });

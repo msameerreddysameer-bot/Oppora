@@ -125,5 +125,6 @@ export interface Iopportunity {
     | "all";
   status: string;
   publicationStatus?: "draft" | "published";
+  notificationSentAt?: Date | null | undefined;
   gender: "male" | "female" | "other" | "all";
 }

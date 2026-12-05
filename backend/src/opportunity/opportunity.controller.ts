@@ -13,6 +13,7 @@ import { ApiResponse } from "../utils/ApiResponse.ts";
 import { isValidObjectId } from "mongoose";
 import { count } from "node:console";
 import { uploadOnCloudinary } from "../utils/cloudinary.ts";
+import { sendOpportunityPublishedEmails } from "../utils/email.service.ts";
 import { object } from "zod";
 
 const createOpportunity = asyncHandler(async (req, res) => {
@@ -44,6 +45,8 @@ const createOpportunity = asyncHandler(async (req, res) => {
     educationLevel,
     benefits,
     gender,
+    status,
+    publicationStatus,
   } = validateData.data;
 
   const organizationLogoLocalPath = req?.file?.path;
@@ -60,6 +63,12 @@ const createOpportunity = asyncHandler(async (req, res) => {
       "something went wrong while uploading to cloudinary"
     );
   }
+
+  const resolvedPublicationStatus =
+    publicationStatus ?? (status === "active" ? "published" : "draft");
+  const resolvedStatus =
+    status ?? (resolvedPublicationStatus === "published" ? "active" : "draft");
+  const shouldNotifyOnCreate = resolvedPublicationStatus === "published";
 
   const opportunity = await Opportunity.create({
     organizationLogo: organizationLogo.secure_url,
@@ -83,10 +92,22 @@ const createOpportunity = asyncHandler(async (req, res) => {
     lastVerifiedAt: new Date(),
     createdBy: (req as any).user._id,
     gender,
+    status: resolvedStatus,
+    publicationStatus: resolvedPublicationStatus,
+    ...(shouldNotifyOnCreate ? { notificationSentAt: new Date() } : {}),
   });
 
   if (!opportunity) {
     throw new ApiError(500, "Failed to create opportunity");
+  }
+
+  if (shouldNotifyOnCreate) {
+    void sendOpportunityPublishedEmails(opportunity).catch((err) => {
+      console.error(
+        "[Create Opportunity Notification Error]:",
+        err?.message || err
+      );
+    });
   }
 
   res
@@ -108,25 +129,13 @@ const editOpportunity = asyncHandler(async (req, res) => {
     );
   }
 
-  const {
-    category,
-    title,
-    description,
-    organization,
-    organizationType,
-    requiredDocuments,
-    startDate,
-    deadline,
-    officialSourceUrl,
-    eligibility,
-    applicationUrl,
-    educationLevel,
-    benefits,
-    gender,
-  } = validateData.data;
-
   if (!isValidObjectId(id)) {
     throw new ApiError(400, "Invalid opportunity ID");
+  }
+
+  const existingOpportunity = await Opportunity.findById(id);
+  if (!existingOpportunity) {
+    throw new ApiError(404, "Opportunity not found");
   }
 
   const updateFields: Record<string, any> = {
@@ -154,19 +163,69 @@ const editOpportunity = asyncHandler(async (req, res) => {
 
     updateFields.organizationLogo = organizationLogo.secure_url;
   }
-  const opportunity = await Opportunity.findByIdAndUpdate(
-    id,
-    {
-      $set: updateFields,
-    },
-    {
-      returnDocument: "after",
-      runValidators: false,
+
+  const wasAlreadyPublished =
+    existingOpportunity.publicationStatus === "published" ||
+    (!existingOpportunity.publicationStatus &&
+      existingOpportunity.status === "active") ||
+    Boolean(existingOpportunity.notificationSentAt);
+
+  const isPublishingDraftForFirstTime =
+    !wasAlreadyPublished && validateData.data.publicationStatus === "published";
+
+  let opportunity = null;
+  let shouldNotifyOnPublish = false;
+
+  if (isPublishingDraftForFirstTime) {
+    opportunity = await Opportunity.findOneAndUpdate(
+      {
+        _id: id,
+        $or: [
+          { notificationSentAt: null },
+          { notificationSentAt: { $exists: false } },
+        ],
+      },
+      {
+        $set: {
+          ...updateFields,
+          notificationSentAt: new Date(),
+        },
+      },
+      {
+        returnDocument: "after",
+        runValidators: false,
+      }
+    );
+
+    if (opportunity) {
+      shouldNotifyOnPublish = true;
     }
-  );
+  }
+
+  if (!opportunity) {
+    opportunity = await Opportunity.findByIdAndUpdate(
+      id,
+      {
+        $set: updateFields,
+      },
+      {
+        returnDocument: "after",
+        runValidators: false,
+      }
+    );
+  }
 
   if (!opportunity) {
     throw new ApiError(404, "Opportunity not found");
+  }
+
+  if (shouldNotifyOnPublish) {
+    void sendOpportunityPublishedEmails(opportunity).catch((err) => {
+      console.error(
+        "[Publish Opportunity Notification Error]:",
+        err?.message || err
+      );
+    });
   }
 
   res

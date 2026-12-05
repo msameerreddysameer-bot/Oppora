@@ -19,6 +19,11 @@ import { Types } from "mongoose";
 
 import { Resend } from "resend";
 import { type IUser } from "../user/user.types.ts";
+import {
+  getResendClient,
+  getFrontendBaseUrl,
+  getFromEmail,
+} from "../utils/email.service.ts";
 
 const generateAccessTokenandRefreshToken = async (userId: Types.ObjectId) => {
   try {
@@ -64,21 +69,15 @@ const sendVerificationEmail = async (
   email: string,
   route: string
 ) => {
-  const resend = new Resend(process.env.RESEND_API_KEY);
-  const rawFrontendUrl =
-    process.env.FRONTEND_URL ||
-    process.env.CORS_ORIGIN ||
-    "https://oppora-iota.vercel.app";
-  const frontendUrl = rawFrontendUrl.replace(/\/+$/, "");
+  const resend = getResendClient() ?? new Resend(process.env.RESEND_API_KEY);
+  const frontendUrl = getFrontendBaseUrl();
   const link = `${frontendUrl}/${route}?token=${token}`;
   const isResetPassword = route === "reset-password";
   const subject = isResetPassword
     ? "Reset your password"
     : "Verify your email address";
   const action = isResetPassword ? "Reset Password" : "Verify Email";
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL ||
-    "Oppora Team <notifications@oppora.me>";
+  const fromEmail = getFromEmail();
 
   try {
     const { error } = await resend.emails.send({

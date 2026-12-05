@@ -1,16 +1,19 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
+import { getSafeRedirectPath } from "@/lib/authRedirect";
 
 /**
  * GuestRoute (Public-Only Route Guard):
  * Protects authentication routes (e.g., /login, /signup, /forgot-password).
  * If a user is already logged in and tries to navigate to /login without clicking Logout:
  * - Admin users are automatically kept on / redirected to /admin.
- * - Student/general users are automatically kept on / redirected to /discover.
+ * - Student/general users are automatically kept on / redirected to their requested
+ *   redirect target (e.g., an opportunity link from email) or /discover.
  * Only unauthenticated guests can view the login/signup pages.
  */
 export default function GuestRoute() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -39,6 +42,15 @@ export default function GuestRoute() {
 
     const isAdmin =
       effectiveRole === "admin" || effectiveRole === "administrator";
+
+    const safeRedirect = getSafeRedirectPath(
+      location.search,
+      location.state,
+      isAdmin
+    );
+    if (safeRedirect) {
+      return <Navigate to={safeRedirect} replace />;
+    }
 
     if (isAdmin) {
       return <Navigate to="/admin" replace />;

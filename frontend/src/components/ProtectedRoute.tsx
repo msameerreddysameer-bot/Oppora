@@ -1,8 +1,10 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
+import { buildLoginUrlWithRedirect } from "@/lib/authRedirect";
 
 export default function ProtectedRoute() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-200">
@@ -17,7 +19,13 @@ export default function ProtectedRoute() {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    const redirectTarget = `${location.pathname}${location.search}${location.hash}`;
+    const loginUrl = buildLoginUrlWithRedirect(
+      location.pathname,
+      location.search,
+      location.hash
+    );
+    return <Navigate to={loginUrl} replace state={{ from: redirectTarget }} />;
   }
 
   // Admins belong exclusively in the Admin Console
