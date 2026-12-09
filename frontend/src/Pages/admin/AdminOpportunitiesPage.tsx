@@ -23,6 +23,7 @@ import {
   type IOpportunity,
   type PublicationStatus,
 } from "@/types/studentTypesData";
+import { getErrorMessage } from "@/services/api";
 import {
   deleteOpportunity as apiDeleteOpportunity,
   editOpportunity as apiEditOpportunity,
@@ -55,6 +56,7 @@ export default function AdminOpportunitiesPage() {
   });
 
   const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -160,6 +162,8 @@ export default function AdminOpportunitiesPage() {
     const fetchLiveOpportunities = async () => {
       try {
         setIsLoading(true);
+        setFetchError(null);
+        setOpportunities([]);
         const res = await apiSearchOpportunities({
           page: 1,
           limit: 20,
@@ -193,13 +197,27 @@ export default function AdminOpportunitiesPage() {
           setTotalResults(total);
           setPage(1);
           setHasMore(liveList.length < total && liveList.length > 0);
-          localStorage.setItem(
-            "admin_managed_opportunities",
-            JSON.stringify(liveList)
+          if (
+            !debouncedSearch.trim() &&
+            categoryFilter === "all" &&
+            statusFilter === "all" &&
+            publicationFilter === "all"
+          ) {
+            localStorage.setItem(
+              "admin_managed_opportunities",
+              JSON.stringify(liveList)
+            );
+          }
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          setOpportunities([]);
+          setTotalResults(0);
+          setHasMore(false);
+          setFetchError(
+            getErrorMessage(err, "Failed to load opportunities from server.")
           );
         }
-      } catch {
-        // Backend API unreachable or error, using local fallback
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -232,7 +250,6 @@ export default function AdminOpportunitiesPage() {
             : statusFilter === "active"
               ? "live"
               : undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
         publicationStatus:
           publicationFilter !== "all" ? publicationFilter : undefined,
       });
@@ -587,17 +604,29 @@ export default function AdminOpportunitiesPage() {
           {/* Results Count Bar: Displays total opportunities present in the database */}
           <div className="flex items-center justify-between pt-1 text-xs text-slate-400">
             <div>
-              {debouncedSearch ||
-              categoryFilter !== "all" ||
-              statusFilter !== "all" ||
-              publicationFilter !== "all" ? (
+              {isLoading ? (
+                <span>Loading matching opportunities...</span>
+              ) : debouncedSearch ||
+                categoryFilter !== "all" ||
+                statusFilter !== "all" ||
+                publicationFilter !== "all" ? (
                 <>
                   Found{" "}
                   <span className="font-semibold text-white">
-                    {filtered.length}
+                    {totalResults > filtered.length &&
+                    !searchQuery.trim() &&
+                    !debouncedSearch.trim()
+                      ? totalResults
+                      : filtered.length}
                   </span>{" "}
                   matching{" "}
-                  {filtered.length === 1 ? "opportunity" : "opportunities"}{" "}
+                  {(totalResults > filtered.length &&
+                  !searchQuery.trim() &&
+                  !debouncedSearch.trim()
+                    ? totalResults
+                    : filtered.length) === 1
+                    ? "opportunity"
+                    : "opportunities"}{" "}
                   (Total{" "}
                   <span className="font-semibold text-white">
                     {databaseTotalCount > 0
@@ -631,6 +660,14 @@ export default function AdminOpportunitiesPage() {
             </div>
           </div>
         </div>
+
+        {/* Error Banner */}
+        {fetchError && (
+          <div className="py-2.5 px-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+        )}
 
         {/* Loading Indicator */}
         {isLoading && (

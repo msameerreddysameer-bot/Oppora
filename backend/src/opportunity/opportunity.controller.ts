@@ -333,125 +333,131 @@ const searchAndFilterOpportunity = asyncHandler(async (req, res) => {
   const skip = (page - 1) * limit;
   const isAdminUser = (req as any).user?.role === "admin";
   const now = new Date();
+  const trimmedQuery = queryTerm?.trim() || "";
+  const useAtlasSearch = trimmedQuery.length > 0;
+  const normalizedCategory = category
+    ? category.toLowerCase() === "internship"
+      ? "intership"
+      : category
+    : undefined;
 
-  const mustClauses = [];
-  const filterClauses = [];
+  const pipeline: any[] = [];
+  const matchClauses: Record<string, any>[] = [];
 
-  if (queryTerm) {
-    mustClauses.push({
-      text: {
-        query: queryTerm,
-        path: [
-          "title",
-          "description",
-          "organizationType",
-          "eligibility",
-          "organization",
-          "benefits",
-        ],
-        fuzzy: {
-          maxEdits: 1,
-          prefixLength: 1,
+  if (useAtlasSearch) {
+    const mustClauses: any[] = [
+      {
+        text: {
+          query: trimmedQuery,
+          path: [
+            "title",
+            "description",
+            "organizationType",
+            "eligibility",
+            "organization",
+            "benefits",
+          ],
+          fuzzy: {
+            maxEdits: 1,
+            prefixLength: 1,
+          },
+        },
+      },
+    ];
+    const filterClauses: any[] = [];
+
+    if (normalizedCategory) {
+      filterClauses.push({
+        phrase: {
+          query: normalizedCategory,
+          path: "category",
+        },
+      });
+    }
+    if (educationLevel) {
+      filterClauses.push({
+        phrase: {
+          query: educationLevel,
+          path: "educationLevel",
+        },
+      });
+    }
+    if (gender) {
+      filterClauses.push({
+        phrase: {
+          query: gender,
+          path: "gender",
+        },
+      });
+    }
+    if (organizationType && organizationType.length > 0) {
+      filterClauses.push({
+        compound: {
+          should: organizationType.map((orgType) => ({
+            phrase: {
+              query: orgType,
+              path: "organizationType",
+            },
+          })),
+          minimumShouldMatch: 1,
+        },
+      });
+    }
+
+    pipeline.push({
+      $search: {
+        index: "search_opportunities",
+        compound: {
+          must: mustClauses,
+          ...(filterClauses.length > 0 ? { filter: filterClauses } : {}),
         },
       },
     });
+  } else {
+    if (normalizedCategory) {
+      matchClauses.push(
+        normalizedCategory === "intership"
+          ? { category: { $in: ["intership", "internship"] } }
+          : { category: normalizedCategory }
+      );
+    }
+    if (educationLevel) {
+      matchClauses.push({ educationLevel });
+    }
+    if (gender) {
+      matchClauses.push({ gender });
+    }
+    if (organizationType && organizationType.length > 0) {
+      matchClauses.push({ organizationType: { $in: organizationType } });
+    }
   }
-
-  if (category) {
-    const normalizedCategory =
-      category.toLowerCase() === "internship" ? "intership" : category;
-    filterClauses.push({
-      phrase: {
-        query: normalizedCategory,
-        path: "category",
-      },
-    });
-  }
-
-  if (educationLevel) {
-    filterClauses.push({
-      phrase: {
-        query: educationLevel,
-        path: "educationLevel",
-      },
-    });
-  }
-  if (gender) {
-    filterClauses.push({
-      phrase: {
-        query: gender,
-        path: "gender",
-      },
-    });
-  }
-
-  if (organizationType && organizationType.length > 0) {
-    filterClauses.push({
-      compound: {
-        should: organizationType.map((orgType) => ({
-          phrase: {
-            query: orgType,
-            path: "organizationType",
-          },
-        })),
-        minimumShouldMatch: 1,
-      },
-    });
-  }
-
-  if (mustClauses.length === 0 && filterClauses.length === 0) {
-    mustClauses.push({
-      wildcard: {
-        query: "*",
-        path: "title",
-        allowAnalyzedField: true,
-      },
-    });
-  }
-
-  const searchStage = {
-    index: "search_opportunities",
-    compound: {
-      ...(mustClauses.length > 0 ? { must: mustClauses } : {}),
-      ...(filterClauses.length > 0 ? { filter: filterClauses } : {}),
-    },
-  };
-  const pipeline: any[] = [
-    {
-      $search: searchStage,
-    },
-  ];
 
   // Enforce publication visibility and date-based live/expired rules accurately
-  const postSearchAndClauses: Record<string, any>[] = [];
-
   if (!isAdminUser) {
-    postSearchAndClauses.push(buildPublishedOnlyMatch());
+    matchClauses.push(buildPublishedOnlyMatch());
   } else {
     if (publicationStatus === "published") {
-      postSearchAndClauses.push(buildPublishedOnlyMatch());
+      matchClauses.push(buildPublishedOnlyMatch());
     } else if (publicationStatus === "draft") {
-      postSearchAndClauses.push(buildDraftOnlyMatch());
+      matchClauses.push(buildDraftOnlyMatch());
     }
     if (status) {
-      postSearchAndClauses.push({ status });
+      matchClauses.push({ status });
     }
   }
 
   if (sourceStatus) {
-    postSearchAndClauses.push(buildSourceStatusMatch(sourceStatus, now));
+    matchClauses.push(buildSourceStatusMatch(sourceStatus, now));
   }
 
-  if (postSearchAndClauses.length > 0) {
+  if (matchClauses.length > 0) {
     pipeline.push({
       $match:
-        postSearchAndClauses.length === 1
-          ? postSearchAndClauses[0]
-          : { $and: postSearchAndClauses },
+        matchClauses.length === 1 ? matchClauses[0] : { $and: matchClauses },
     });
   }
 
-  if (!queryTerm) {
+  if (!useAtlasSearch) {
     pipeline.push({
       $sort: {
         updatedAt: -1,
@@ -475,7 +481,7 @@ const searchAndFilterOpportunity = asyncHandler(async (req, res) => {
         {
           $project: {
             _v: 0,
-            score: { $meta: "searchScore" },
+            ...(useAtlasSearch ? { score: { $meta: "searchScore" } } : {}),
           },
         },
       ],

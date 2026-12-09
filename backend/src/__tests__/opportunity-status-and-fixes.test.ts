@@ -178,7 +178,7 @@ test("validation schemas normalize org types, categories, and JSON/single arrays
   }
 });
 
-test("searchAndFilterOpportunity enforces published-only for students and adds post-$search date match", async () => {
+test("searchAndFilterOpportunity enforces published-only for students and handles both $search and filter-only $match", async () => {
   const originalAggregate = Opportunity.aggregate;
   let capturedPipeline: any[] = [];
 
@@ -193,6 +193,7 @@ test("searchAndFilterOpportunity enforces published-only for students and adds p
       searchAndFilterOpportunity,
       {
         query: {
+          queryTerm: "scholarship",
           sourceStatus: "live",
           publicationStatus: "draft", // Student tries requesting drafts -> must be ignored!
         },
@@ -210,7 +211,7 @@ test("searchAndFilterOpportunity enforces published-only for students and adds p
     assert.ok(Array.isArray(matchStage.$and));
     assert.equal(matchStage.$and.length, 2);
 
-    // Admin requesting drafts should get draft match
+    // Admin filtering by dropdown without queryTerm uses direct $match without $search
     const adminMock = createMockRes();
     await runController(
       searchAndFilterOpportunity,
@@ -221,8 +222,10 @@ test("searchAndFilterOpportunity enforces published-only for students and adds p
       adminMock.res
     );
     assert.equal(adminMock.state.statusCode, 200);
-    const adminMatch = capturedPipeline[1]?.$match;
+    assert.equal(capturedPipeline[0]?.$search, undefined);
+    const adminMatch = capturedPipeline[0]?.$match;
     assert.ok(adminMatch?.$and);
+    assert.equal(adminMatch.$and.length, 2);
   } finally {
     (Opportunity as any).aggregate = originalAggregate;
   }
