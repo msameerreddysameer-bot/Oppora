@@ -431,6 +431,7 @@ test("frontend getOpportunityDisplayStatus computes Expired, Upcoming, Closing s
   assert.equal(open.isLive, true);
 
   assert.equal(frontendStatus.formatCategoryLabel("intership"), "Internship");
+  assert.equal(frontendStatus.formatCategoryLabel("internship"), "Internship");
   assert.equal(
     frontendStatus.formatOrganizationTypeLabel("international-organisation"),
     "International Organisation"

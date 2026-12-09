@@ -27,7 +27,10 @@ import {
 import AdminLayout from "@/components/admin/AdminLayout";
 import OrganizationLogo from "@/components/shared/OrganizationLogo";
 import { TableSkeleton } from "@/components/shared/Skeletons";
-import { getOpportunityDisplayStatus } from "@/lib/opportunityStatus";
+import {
+  formatCategoryLabel,
+  getOpportunityDisplayStatus,
+} from "@/lib/opportunityStatus";
 import {
   type IOpportunity,
   type PublicationStatus,
@@ -359,30 +362,26 @@ export default function AdminDashboardPage() {
   // [METRICS COMPUTATION: EXACT STATS FROM API WITH RESILIENT FALLBACK]
   // =========================================================================
   const getCategoryMetrics = (catKey: string) => {
+    const targetLabel = formatCategoryLabel(catKey);
+
     // 1. Priority: Exact aggregate metrics from backend GET /opportunity/stats
     if (stats?.categories && Array.isArray(stats.categories)) {
-      const cleaned = catKey.toLowerCase().replace(/[-_\s]/g, "");
-      const match = stats.categories.find((c) => {
-        const dbName = (c.category || "").toLowerCase().replace(/[-_\s]/g, "");
-        return (
-          dbName === cleaned ||
-          dbName.includes(cleaned) ||
-          cleaned.includes(dbName)
-        );
-      });
+      const matches = stats.categories.filter(
+        (c) => formatCategoryLabel(c.category) === targetLabel
+      );
 
-      if (match) {
-        const total = match.total ?? 0;
-        const live = match.live ?? 0;
-        const active = match.active ?? 0;
+      if (matches.length > 0) {
+        const total = matches.reduce((sum, m) => sum + (m.total ?? 0), 0);
+        const live = matches.reduce((sum, m) => sum + (m.live ?? 0), 0);
+        const active = matches.reduce((sum, m) => sum + (m.active ?? 0), 0);
         const expired = Math.max(0, total - live);
         return { total, live, active, expired };
       }
     }
 
     // 2. Client-side fallback: Computed across opportunities list
-    const filtered = opportunities.filter((o) =>
-      (o.category || "").toLowerCase().includes(catKey.toLowerCase())
+    const filtered = opportunities.filter(
+      (o) => formatCategoryLabel(o.category) === targetLabel
     );
     const total = filtered.length;
     const live = filtered.filter(
@@ -798,7 +797,7 @@ export default function AdminDashboardPage() {
                           {/* Category Badge */}
                           <td className="py-3.5 px-3 whitespace-nowrap">
                             <span className="inline-block rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-cyan-300 ring-1 ring-blue-500/20 px-2.5 py-1 text-[11px] font-semibold capitalize">
-                              {opp.category}
+                              {formatCategoryLabel(opp.category)}
                             </span>
                           </td>
 
@@ -919,7 +918,7 @@ export default function AdminDashboardPage() {
 
                       <div className="flex items-center justify-between text-xs text-slate-300 pt-2 border-t border-slate-800/80">
                         <span className="inline-block rounded-md bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-300 capitalize">
-                          {opp.category}
+                          {formatCategoryLabel(opp.category)}
                         </span>
                         <div className="flex items-center gap-1.5 text-slate-400">
                           <Calendar size={12} />
