@@ -7,6 +7,7 @@ import { ApiResponse } from "../utils/ApiResponse.ts";
 import { pipeline } from "node:stream";
 import { searchSavedOpportunitySchema } from "../saved Opportunity/saved opportunity  validation .ts";
 import { Opportunity } from "../opportunity/opportunity.model.ts";
+import { buildSourceStatusMatch } from "../opportunity/opportunityStatus.ts";
 
 const saveOpportunity = asyncHandler(async (req, res) => {
   const { opportunityId } = req.params;
@@ -44,7 +45,9 @@ const saveOpportunity = asyncHandler(async (req, res) => {
 
     res
       .status(201)
-      .json(new ApiResponse(201, opportunity, "Opportunity saved successfully"));
+      .json(
+        new ApiResponse(201, opportunity, "Opportunity saved successfully")
+      );
   } catch (err: any) {
     if (err?.code === 11000) {
       throw new ApiError(409, "Opportunity is already saved");
@@ -419,44 +422,55 @@ const getSavedOpportunitiesByUserIdAndSearch = asyncHandler(
     ];
 
     // 🎯 STEP 3: Apply filters ONLY if provided by the user
-    const opportunityFilters: any = {};
+    const filterAndClauses: Record<string, any>[] = [];
 
     if (queryTerm && queryTerm.trim() !== "") {
       // Case-insensitive search on title or organization
-      opportunityFilters.$or = [
-        {
-          "opportunityDetails.title": {
-            $regex: queryTerm.trim(),
-            $options: "i",
+      filterAndClauses.push({
+        $or: [
+          {
+            "opportunityDetails.title": {
+              $regex: queryTerm.trim(),
+              $options: "i",
+            },
           },
-        },
-        {
-          "opportunityDetails.organization": {
-            $regex: queryTerm.trim(),
-            $options: "i",
+          {
+            "opportunityDetails.organization": {
+              $regex: queryTerm.trim(),
+              $options: "i",
+            },
           },
-        },
-      ];
+        ],
+      });
     }
 
     if (category) {
-      opportunityFilters["opportunityDetails.category"] = category;
+      filterAndClauses.push({
+        "opportunityDetails.category": category,
+      });
     }
 
     if (sourceStatus) {
-      opportunityFilters["opportunityDetails.sourceStatus"] = sourceStatus;
+      filterAndClauses.push(
+        buildSourceStatusMatch(sourceStatus, new Date(), "opportunityDetails.")
+      );
     }
 
     if (organizationType && organizationType.length > 0) {
-      opportunityFilters["opportunityDetails.organizationType"] = {
-        $in: organizationType,
-      };
+      filterAndClauses.push({
+        "opportunityDetails.organizationType": {
+          $in: organizationType,
+        },
+      });
     }
 
     // Only add filter stage if any filter was provided
-    if (Object.keys(opportunityFilters).length > 0) {
+    if (filterAndClauses.length > 0) {
       pipeline.push({
-        $match: opportunityFilters,
+        $match:
+          filterAndClauses.length === 1
+            ? filterAndClauses[0]
+            : { $and: filterAndClauses },
       });
     }
 

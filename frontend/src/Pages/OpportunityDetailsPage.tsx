@@ -17,6 +17,10 @@ import EmptyState from "@/components/shared/EmptyState";
 import ErrorState from "@/components/shared/ErrorState";
 import { OpportunityDetailSkeleton } from "@/components/shared/Skeletons";
 import OrganizationLogo from "@/components/shared/OrganizationLogo";
+import {
+  formatCategoryLabel,
+  getOpportunityDisplayStatus,
+} from "@/lib/opportunityStatus";
 import { type IOpportunity } from "@/types/studentTypesData";
 import {
   checkSavedOpportunity,
@@ -189,6 +193,8 @@ export default function OpportunityDetailsPage() {
       </StudentLayout>
     );
 
+  const detailDisplayStatus = getOpportunityDisplayStatus(opportunityDetails);
+
   return (
     <StudentLayout activePage="discover">
       <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16">
@@ -222,15 +228,17 @@ export default function OpportunityDetailsPage() {
                   </h1>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-                      {(opportunityDetails as IOpportunity).category}
+                      {formatCategoryLabel(
+                        (opportunityDetails as IOpportunity).category
+                      )}
                     </span>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${(opportunityDetails as IOpportunity).status === "active" ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"}`}
-                    >
-                      {(opportunityDetails as IOpportunity).status === "active"
-                        ? "Closing soon"
-                        : "Open"}
-                    </span>
+                    {detailDisplayStatus && (
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${detailDisplayStatus.badgeClass}`}
+                      >
+                        {detailDisplayStatus.label}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -305,25 +313,39 @@ export default function OpportunityDetailsPage() {
             </DetailSection>
             <DetailSection icon={ListChecks} title="Eligibility requirements">
               <ul className="flex flex-col gap-2">
-                {[
-                  ...[
-                    "Must be a full-time undergraduate student",
-                    "Maintain a minimum cumulative GPA of 3.5",
-                    "Pursuing a degree in a STEM field",
-                    "Must demonstrate verified financial need",
-                  ],
-                  "Review the official source for complete eligibility rules.",
-                ].map((item) => (
-                  <li key={item} className="flex items-start gap-2">
+                {Array.isArray(
+                  (opportunityDetails as IOpportunity)?.eligibility
+                ) &&
+                (opportunityDetails as IOpportunity).eligibility.length > 0 ? (
+                  (opportunityDetails as IOpportunity).eligibility.map(
+                    (item, idx) => (
+                      <li
+                        key={`${item}-${idx}`}
+                        className="flex items-start gap-2"
+                      >
+                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                        {item}
+                      </li>
+                    )
+                  )
+                ) : (opportunityDetails as IOpportunity)?.eligibilitySummary ? (
+                  <li className="flex items-start gap-2">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                    {item}
+                    {(opportunityDetails as IOpportunity).eligibilitySummary}
                   </li>
-                ))}
+                ) : (
+                  <li className="flex items-start gap-2 text-slate-500 dark:text-slate-400">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                    Review the official source for complete eligibility rules.
+                  </li>
+                )}
               </ul>
             </DetailSection>
             <DetailSection icon={Gift} title="What you get">
               <ul className="flex flex-col gap-2">
-                {Array.isArray((opportunityDetails as IOpportunity)?.benefits) &&
+                {Array.isArray(
+                  (opportunityDetails as IOpportunity)?.benefits
+                ) &&
                 (opportunityDetails as IOpportunity).benefits.length > 0 ? (
                   (opportunityDetails as IOpportunity).benefits.map((item) => (
                     <li key={item} className="flex items-start gap-2">
@@ -339,7 +361,8 @@ export default function OpportunityDetailsPage() {
                 ) : (
                   <li className="flex items-start gap-2 text-slate-500 dark:text-slate-400">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-purple-500" />
-                    Check the official announcement for detailed benefits and awards.
+                    Check the official announcement for detailed benefits and
+                    awards.
                   </li>
                 )}
               </ul>
@@ -418,7 +441,11 @@ export default function OpportunityDetailsPage() {
               <dl className="mt-3 flex flex-col gap-2.5 text-xs">
                 <div className="flex justify-between gap-3">
                   <dt className="text-slate-400">Category</dt>
-                  <dd>{(opportunityDetails as IOpportunity).category}</dd>
+                  <dd>
+                    {formatCategoryLabel(
+                      (opportunityDetails as IOpportunity).category
+                    )}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-slate-400">Location</dt>
@@ -430,7 +457,7 @@ export default function OpportunityDetailsPage() {
                   <dt className="text-slate-400">Eligibility</dt>
                   <dd className="text-right">
                     {(opportunityDetails as IOpportunity).eligibilitySummary ||
-                      "this a eligibilty Summary"}
+                      "See eligibility details"}
                   </dd>
                 </div>
               </dl>

@@ -56,9 +56,13 @@ const updateUserProfileDetails = asyncHandler(async (req, res) => {
     );
   }
 
-  const { FullName, college, branch, year, skills, interests } =
+  const { FullName, college, branch, year, skills, interests, removeAvatar } =
     validateData.data;
   const updatePayload: Record<string, any> = {};
+
+  if (removeAvatar === true || removeAvatar === "true") {
+    updatePayload.avatar = "";
+  }
 
   if (req.file) {
     const avatarLocalPath = req.file?.path;
@@ -80,9 +84,9 @@ const updateUserProfileDetails = asyncHandler(async (req, res) => {
   }
 
   if (FullName?.trim()) updatePayload.FullName = FullName.trim();
-  if (college?.trim()) updatePayload.college = college.trim();
-  if (branch?.trim()) updatePayload.branch = branch.trim();
-  if (year) updatePayload.year = year;
+  if (college !== undefined) updatePayload.college = college.trim();
+  if (branch !== undefined) updatePayload.branch = branch.trim();
+  if (year !== undefined) updatePayload.year = year.trim();
   if (Array.isArray(skills)) updatePayload.skills = skills;
   if (Array.isArray(interests)) updatePayload.interests = interests;
 

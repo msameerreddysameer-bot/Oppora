@@ -7,6 +7,7 @@ import EmptyState from "@/components/shared/EmptyState";
 import ErrorState from "@/components/shared/ErrorState";
 import { OpportunityGridSkeleton } from "@/components/shared/Skeletons";
 import OpportunityCard from "@/components/student/OpportunityCard";
+import { formatOrganizationTypeLabel } from "@/lib/opportunityStatus";
 import {
   type ISavedOpportunity,
   type OpportunityorganizationType,
@@ -34,10 +35,10 @@ const ORGANISATION_OPTIONS: Array<OpportunityorganizationType | "all"> = [
   "government",
   "private",
   "university",
-  "nGO",
+  "ngo",
   "start-up",
-  "non-Profit",
-  "international organisation",
+  "non-profit",
+  "international-organisation",
 ];
 
 const SOURCE_OPTIONS: Array<OpportunitySourceStatus | "all"> = [
@@ -427,10 +428,10 @@ export default function SavedOpportunitiesPage() {
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                       }`}
                     >
-                      <span className="truncate max-w-32.5 capitalize">
+                      <span className="truncate max-w-32.5">
                         {organizationType === "all"
                           ? "Organisation"
-                          : organizationType}
+                          : formatOrganizationTypeLabel(organizationType)}
                       </span>
                       <ChevronDown
                         size={14}
@@ -459,7 +460,9 @@ export default function SavedOpportunitiesPage() {
                             }`}
                           >
                             <span>
-                              {option === "all" ? "All Organisations" : option}
+                              {option === "all"
+                                ? "All Organisations"
+                                : formatOrganizationTypeLabel(option)}
                             </span>
                             {organizationType === option && (
                               <Check
@@ -522,8 +525,8 @@ export default function SavedOpportunitiesPage() {
                   )}
 
                   {organizationType !== "all" && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs capitalize text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
-                      Org: {organizationType}
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                      Org: {formatOrganizationTypeLabel(organizationType)}
                       <button
                         type="button"
                         onClick={() => setOrganizationType("all")}

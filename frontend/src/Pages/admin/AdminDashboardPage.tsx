@@ -27,6 +27,7 @@ import {
 import AdminLayout from "@/components/admin/AdminLayout";
 import OrganizationLogo from "@/components/shared/OrganizationLogo";
 import { TableSkeleton } from "@/components/shared/Skeletons";
+import { getOpportunityDisplayStatus } from "@/lib/opportunityStatus";
 import {
   type IOpportunity,
   type PublicationStatus,
@@ -385,12 +386,17 @@ export default function AdminDashboardPage() {
     );
     const total = filtered.length;
     const live = filtered.filter(
+      (o) => getOpportunityDisplayStatus(o).isLive
+    ).length;
+    const active = filtered.filter(
       (o) =>
         (o.publicationStatus === "published" || o.status === "active") &&
         o.publicationStatus !== "draft"
     ).length;
-    const expired = Math.max(0, total - live);
-    return { total, live, active: live, expired };
+    const expired = filtered.filter(
+      (o) => getOpportunityDisplayStatus(o).isExpired
+    ).length;
+    return { total, live, active, expired };
   };
 
   // Aggregate Top Counts
@@ -401,13 +407,11 @@ export default function AdminDashboardPage() {
       : opportunities.length);
   const overallLive =
     stats?.totalLive ??
-    opportunities.filter(
-      (o) =>
-        (o.publicationStatus === "published" || o.status === "active") &&
-        o.publicationStatus !== "draft"
-    ).length;
+    opportunities.filter((o) => getOpportunityDisplayStatus(o).isLive).length;
   const overallExpired =
-    stats?.totalExpired ?? Math.max(0, overallTotal - overallLive);
+    stats?.totalExpired ??
+    opportunities.filter((o) => getOpportunityDisplayStatus(o).isExpired)
+      .length;
   const overallActive = stats?.totalActive ?? overallLive;
 
   // Category-specific metrics

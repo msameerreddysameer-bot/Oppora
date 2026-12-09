@@ -6,7 +6,17 @@ export const searchSavedOpportunitySchema = z.object({
   limit: z.coerce.number().default(10).optional(),
   organizationType: z
     .preprocess(
-      (val) => (Array.isArray(val) ? val : val ? [val] : undefined),
+      (val) => {
+        const list = Array.isArray(val) ? val : val ? [val] : undefined;
+        if (!list) return undefined;
+        return list.map((item) => {
+          if (typeof item !== "string") return item;
+          const lower = item.trim().toLowerCase();
+          return lower === "international organisation"
+            ? "international-organisation"
+            : lower;
+        });
+      },
       z.array(
         z.enum([
           "government",

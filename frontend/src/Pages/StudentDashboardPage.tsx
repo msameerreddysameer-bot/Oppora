@@ -14,6 +14,7 @@ import EmptyState from "@/components/shared/EmptyState";
 import ErrorState from "@/components/shared/ErrorState";
 import { OpportunityGridSkeleton } from "@/components/shared/Skeletons";
 import OpportunityCard from "@/components/student/OpportunityCard";
+import { formatOrganizationTypeLabel } from "@/lib/opportunityStatus";
 import {
   type IOpportunity,
   type OpportunityEducationLevel,
@@ -56,10 +57,10 @@ const ORGANISATION_OPTIONS: Array<OpportunityorganizationType | "all"> = [
   "government",
   "private",
   "university",
-  "nGO",
+  "ngo",
   "start-up",
-  "non-Profit",
-  "international organisation",
+  "non-profit",
+  "international-organisation",
 ];
 type FilterKey = "category" | "source" | "organisation" | "education";
 
@@ -204,7 +205,7 @@ function FilterPanel({
           <RadioChoice
             key={type}
             selected={filters.organizationType === type}
-            label={type}
+            label={type === "all" ? "all" : formatOrganizationTypeLabel(type)}
             onSelect={() => setFilters({ ...filters, organizationType: type })}
           />
         ))}
@@ -263,6 +264,7 @@ export default function StudentDashboardPage(
 
   const addFilters = useMemo(
     () => ({
+      publicationStatus: "published" as const,
       ...(filters.category !== "all" && { category: filters.category }),
       ...(filters.organizationType !== "all" && {
         organizationType: filters.organizationType,
@@ -673,8 +675,13 @@ export default function StudentDashboardPage(
                     <span>No matching results</span>
                   ) : (
                     <span>
-                      Show {totalResults > 0 ? totalResults : opportunitiesList.length}{" "}
-                      {(totalResults > 0 ? totalResults : opportunitiesList.length) === 1
+                      Show{" "}
+                      {totalResults > 0
+                        ? totalResults
+                        : opportunitiesList.length}{" "}
+                      {(totalResults > 0
+                        ? totalResults
+                        : opportunitiesList.length) === 1
                         ? "result"
                         : "results"}
                     </span>

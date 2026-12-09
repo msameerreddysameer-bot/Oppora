@@ -7,6 +7,10 @@ import {
 } from "lucide-react";
 import type { IOpportunity } from "@/types/studentTypesData";
 import OrganizationLogo from "@/components/shared/OrganizationLogo";
+import {
+  formatCategoryLabel,
+  getOpportunityDisplayStatus,
+} from "@/lib/opportunityStatus";
 
 interface OpportunityCardProps {
   opportunity: IOpportunity;
@@ -41,6 +45,7 @@ export default function OpportunityCard({
       return IsoString || "Rolling";
     }
   };
+  const displayStatus = getOpportunityDisplayStatus(opportunity);
   return (
     <article className="group flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg dark:border-white/10 dark:bg-slate-900">
       <div className="flex items-start gap-3">
@@ -83,21 +88,21 @@ export default function OpportunityCard({
       </h2>
       <div className="flex flex-wrap gap-2">
         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-          {opportunity.category}
+          {formatCategoryLabel(opportunity.category)}
         </span>
         <span
-          className={`rounded-full px-2.5 py-1 text-xs font-medium ${opportunity.status === "active" ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"}`}
+          className={`rounded-full px-2.5 py-1 text-xs font-medium ${displayStatus.badgeClass}`}
         >
-          {opportunity.status === "active" ? "Closing soon" : "Open"}
+          {displayStatus.label}
         </span>
       </div>
       <div className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-white/5 dark:bg-slate-800">
         <p className="text-sm font-semibold text-slate-900 dark:text-white">
-          {opportunity.benefitsSummary || "30000rs scholarship"}
+          {opportunity.benefitsSummary || "View details for benefits"}
         </p>
         <p className="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
           <GraduationCap size={15} className="shrink-0" />
-          {opportunity.eligibilitySummary || "open to all"}
+          {opportunity.eligibilitySummary || "Open to eligible applicants"}
         </p>
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-700">

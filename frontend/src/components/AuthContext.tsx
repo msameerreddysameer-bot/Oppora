@@ -167,6 +167,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       localStorage.removeItem("auth_user_role");
       localStorage.removeItem("admin_profile_avatar");
+      localStorage.removeItem("admin_profile_name");
+      localStorage.removeItem("admin_managed_opportunities");
       localStorage.removeItem("student_profile_avatar");
       setUser(null);
     }

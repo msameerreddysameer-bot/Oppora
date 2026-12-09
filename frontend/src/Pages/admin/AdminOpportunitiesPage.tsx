@@ -18,6 +18,7 @@ import {
 import AdminLayout from "@/components/admin/AdminLayout";
 import OrganizationLogo from "@/components/shared/OrganizationLogo";
 import { TableSkeleton } from "@/components/shared/Skeletons";
+import { getOpportunityDisplayStatus } from "@/lib/opportunityStatus";
 import {
   type IOpportunity,
   type PublicationStatus,
@@ -122,7 +123,7 @@ export default function AdminOpportunitiesPage() {
           statsRes?.data?.totalOpportunities ??
           statsRes?.totalOpportunities ??
           0;
-        if (isMounted && dbTotal > 0) {
+        if (isMounted) {
           setDatabaseTotalCount(dbTotal);
         }
       } catch {
@@ -170,7 +171,6 @@ export default function AdminOpportunitiesPage() {
               : statusFilter === "active"
                 ? "live"
                 : undefined,
-          status: statusFilter !== "all" ? statusFilter : undefined,
           publicationStatus:
             publicationFilter !== "all" ? publicationFilter : undefined,
         });
@@ -436,47 +436,18 @@ export default function AdminOpportunitiesPage() {
     if (!cat) return "";
     const lower = cat.toLowerCase().trim();
     if (lower === "internship" || lower === "intership") return "internship";
-    if (lower === "open source" || lower === "open-source") return "open-source";
+    if (lower === "open source" || lower === "open-source")
+      return "open-source";
     return lower;
   };
 
-  // Helper to determine if an opportunity is closed or expired (by sourceStatus, status, or passed deadline)
-  const isOpportunityClosedOrExpired = (opp: IOpportunity): boolean => {
-    if (
-      opp.sourceStatus === "expired" ||
-      opp.status === "closed" ||
-      (opp as any).status === "expired" ||
-      (opp as any).sourceStatus === "closed"
-    ) {
-      return true;
-    }
-    if (opp.sourceStatus === "live") {
-      return false;
-    }
-    if (opp.deadline) {
-      const d = new Date(opp.deadline);
-      if (!isNaN(d.getTime())) {
-        return d.getTime() < Date.now();
-      }
-    }
-    return false;
-  };
-
-  // Helper to get formatted status badge info: 'Live' or 'Closed / Expired'
+  // Helper to get formatted status badge info: 'Live', 'Upcoming', or 'Closed / Expired'
   const getOpportunityStatusBadge = (opp: IOpportunity) => {
-    const isClosed = isOpportunityClosedOrExpired(opp);
-    if (isClosed) {
-      return {
-        label: "Closed / Expired",
-        badgeClass: "bg-rose-500/10 text-rose-300 ring-1 ring-rose-500/20",
-        dotClass: "bg-rose-400",
-      };
-    }
+    const info = getOpportunityDisplayStatus(opp);
     return {
-      label: "Live",
-      badgeClass:
-        "bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/20",
-      dotClass: "bg-emerald-400",
+      label: info.adminLabel,
+      badgeClass: info.adminBadgeClass,
+      dotClass: info.dotClass,
     };
   };
 
@@ -492,9 +463,7 @@ export default function AdminOpportunitiesPage() {
         (o.description || "")
           .toLowerCase()
           .includes(searchQuery.toLowerCase()) ||
-        (o.category || "")
-          .toLowerCase()
-          .includes(searchQuery.toLowerCase());
+        (o.category || "").toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesCat =
         categoryFilter === "all" ||
@@ -507,13 +476,13 @@ export default function AdminOpportunitiesPage() {
 
       // Application status filter:
       // 'all' -> all application statuses
-      // 'active' -> live opportunities (not expired/closed)
-      // 'closed' -> closed or expired opportunities (by sourceStatus, status, or past deadline)
-      const isClosed = isOpportunityClosedOrExpired(o);
+      // 'active' -> live opportunities (based on startDate, deadline, and status)
+      // 'closed' -> closed or expired opportunities (by deadline, sourceStatus, or status)
+      const displayStatus = getOpportunityDisplayStatus(o);
       const matchesStatus =
         statusFilter === "all" ||
-        (statusFilter === "active" && !isClosed) ||
-        (statusFilter === "closed" && isClosed);
+        (statusFilter === "active" && displayStatus.isLive) ||
+        (statusFilter === "closed" && displayStatus.isExpired);
 
       return matchesSearch && matchesCat && matchesPub && matchesStatus;
     });
@@ -628,7 +597,8 @@ export default function AdminOpportunitiesPage() {
                     {filtered.length}
                   </span>{" "}
                   matching{" "}
-                  {filtered.length === 1 ? "opportunity" : "opportunities"} (Total{" "}
+                  {filtered.length === 1 ? "opportunity" : "opportunities"}{" "}
+                  (Total{" "}
                   <span className="font-semibold text-white">
                     {databaseTotalCount > 0
                       ? databaseTotalCount

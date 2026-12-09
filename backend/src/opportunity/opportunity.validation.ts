@@ -2,15 +2,35 @@ import { z } from "zod";
 import {} from "./opportunity.types.ts";
 
 const parseFormDataArray = (value: unknown) => {
+  if (Array.isArray(value)) return value;
   if (typeof value !== "string") {
     return value;
   }
 
+  const trimmed = value.trim();
+  if (!trimmed) return [];
+
   try {
-    return JSON.parse(value);
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : [value];
   } catch {
     return [value];
   }
+};
+
+const stringArrayField = z.preprocess(parseFormDataArray, z.array(z.string()));
+
+const normalizeOrganizationTypeInput = (value: unknown) => {
+  const rawList = Array.isArray(value) ? value : value ? [value] : undefined;
+  if (!rawList) return undefined;
+  return rawList.map((item) => {
+    if (typeof item !== "string") return item;
+    const lower = item.trim().toLowerCase();
+    if (lower === "international organisation") {
+      return "international-organisation";
+    }
+    return lower;
+  });
 };
 
 export const OpportunityCategoryArray = [
@@ -44,11 +64,11 @@ export const createOpportunitySchema = z.object({
   //   parseFormDataArray,
   //   z.array(z.enum(documentsOptions)).default([])
   // ),
-  requiredDocuments: z.string().array().default([]),
+  requiredDocuments: stringArrayField.default([]),
   startDate: z.coerce.date(),
   deadline: z.coerce.date(),
   officialSourceUrl: z.string(),
-  eligibility: z.array(z.string()),
+  eligibility: stringArrayField,
   eligibilitySummary: z.string(),
   benefitsSummary: z.string(),
   location: z.string(),
@@ -62,7 +82,7 @@ export const createOpportunitySchema = z.object({
     "phd",
   ] as const),
   applicationUrl: z.string(),
-  benefits: z.array(z.string()),
+  benefits: stringArrayField,
   gender: z.enum(["male", "female", "other", "all"] as const),
   status: z.enum(["draft", "active", "closed"]).optional(),
   publicationStatus: z.enum(["draft", "published"]).optional(),
@@ -74,11 +94,11 @@ export const editOpportunitySchema = z.object({
   description: z.string().optional(),
   organization: z.union([z.string(), z.array(z.string())]).optional(),
   organizationType: z.enum(OrganisationTypeArray).optional(),
-  requiredDocuments: z.string().array().optional(),
+  requiredDocuments: stringArrayField.optional(),
   startDate: z.coerce.date().optional(),
   deadline: z.coerce.date().optional(),
   officialSourceUrl: z.string().optional(),
-  eligibility: z.array(z.string()).optional(),
+  eligibility: stringArrayField.optional(),
   eligibilitySummary: z.string().optional(),
   benefitsSummary: z.string().optional(),
   location: z.string().optional(),
@@ -94,7 +114,7 @@ export const editOpportunitySchema = z.object({
     ] as const)
     .optional(),
   applicationUrl: z.string().optional(),
-  benefits: z.array(z.string()).optional(),
+  benefits: stringArrayField.optional(),
   gender: z.enum(["male", "female", "other", "all"] as const).optional(),
   status: z.enum(["draft", "active", "closed"]).optional(),
   publicationStatus: z.enum(["draft", "published"]).optional(),
@@ -106,18 +126,8 @@ export const searchOpportunitySchema = z.object({
   limit: z.coerce.number().default(10).optional(),
   organizationType: z
     .preprocess(
-      (val) => (Array.isArray(val) ? val : val ? [val] : undefined),
-      z.array(
-        z.enum([
-          "government",
-          "private",
-          "university",
-          "ngo",
-          "start-up",
-          "non-profit",
-          "international organisation",
-        ])
-      )
+      normalizeOrganizationTypeInput,
+      z.array(z.enum(OrganisationTypeArray))
     )
     .optional(),
 
@@ -146,6 +156,8 @@ export const searchOpportunitySchema = z.object({
     ] as const)
     .optional(),
   gender: z.enum(["male", "female", "other"] as const).optional(),
+  status: z.enum(["draft", "active", "closed"]).optional(),
+  publicationStatus: z.enum(["draft", "published"]).optional(),
 });
 
 export const getOpportunitiesBystatusSchema = z.object({

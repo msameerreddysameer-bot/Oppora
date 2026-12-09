@@ -23,6 +23,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import AdminLayout from "@/components/admin/AdminLayout";
 import CroppedLogoPreview from "@/components/admin/CroppedLogoPreview";
 import LogoCropModal from "@/components/admin/LogoCropModal";
+import { formatOrganizationTypeLabel } from "@/lib/opportunityStatus";
 import { type IOpportunity, type LogoCrop } from "@/types/studentTypesData";
 import {
   apiCreateOpportunity as apiCreateOpportunity,
@@ -45,10 +46,10 @@ const ORG_TYPES = [
   "private",
   "government",
   "university",
-  "nGO",
+  "ngo",
   "start-up",
-  "non-Profit",
-  "international organisation",
+  "non-profit",
+  "international-organisation",
 ];
 
 // Exactly 7 Sections
@@ -151,7 +152,14 @@ export default function AdminCreateOpportunityPage() {
     // 1. Basic Information
     setTitle(data.title || "");
     setOrganization(data.organization || "");
-    setCategory(data.category || "Scholarship");
+    const rawCategory = (data.category || "").trim();
+    const mappedCategory =
+      rawCategory.toLowerCase() === "intership"
+        ? "internship"
+        : rawCategory.toLowerCase() === "open-source"
+          ? "open Source"
+          : rawCategory || "Scholarship";
+    setCategory(mappedCategory);
     setOrganizationType(data.organizationType || "private");
     setLocation(data.location || "Remote");
 
@@ -442,12 +450,24 @@ export default function AdminCreateOpportunityPage() {
       }
     }
 
+    if (
+      startDate.trim() &&
+      deadline.trim() &&
+      !isNaN(Date.parse(startDate.trim())) &&
+      !isNaN(Date.parse(deadline.trim())) &&
+      new Date(deadline.trim()) < new Date(startDate.trim())
+    ) {
+      scrollToField(
+        "field-deadline",
+        "dates",
+        "Application deadline cannot be earlier than start date."
+      );
+      return;
+    }
+
     setIsPublishing(true);
 
-    const finalLogoUrl =
-      croppedPreview ||
-      originalImage ||
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=80&h=80&fit=crop";
+    const finalLogoUrl = croppedPreview || originalImage || "";
 
     // 1. Create a fresh FormData instance
     const formData = new FormData();
@@ -525,42 +545,32 @@ export default function AdminCreateOpportunityPage() {
       applicationUrl.trim() || "https://google.com"
     );
     formData.append("educationLevel", educationLevel || "undergraduate");
+    const computedSourceStatus: "live" | "expired" =
+      new Date(validDeadline) < new Date() ? "expired" : "live";
+
     formData.append(
       "status",
       publicationMode === "published" ? "active" : "draft"
     );
     formData.append("publicationStatus", publicationMode);
-    formData.append("sourceStatus", "live");
+    formData.append("sourceStatus", computedSourceStatus);
     formData.append("gender", "all");
 
     // -------------------------------------------------------------
-    // Array 1: Benefits (Multer requires multiple keys to parse as Array)
+    // Array 1: Benefits (JSON encoded for reliable 0/1/N parsing)
     // -------------------------------------------------------------
     const activeBenefits = benefitsList.map((b) => b.trim()).filter(Boolean);
-    if (activeBenefits.length === 0) {
-      formData.append("benefits", "Competitive benefits & mentorship");
-      formData.append("benefits", "Official Recognition");
-    } else if (activeBenefits.length === 1) {
-      formData.append("benefits", activeBenefits[0]);
-      formData.append("benefits", activeBenefits[0]);
-    } else {
-      activeBenefits.forEach((benefit) => {
-        formData.append("benefits", benefit);
-      });
-    }
+    const resolvedBenefits =
+      activeBenefits.length > 0
+        ? activeBenefits
+        : ["Competitive benefits & mentorship", "Official Recognition"];
+    formData.append("benefits", JSON.stringify(resolvedBenefits));
 
     // -------------------------------------------------------------
     // Array 2: Required Documents
     // -------------------------------------------------------------
     const activeDocuments = documentsList.map((d) => d.trim()).filter(Boolean);
-    if (activeDocuments.length === 1) {
-      formData.append("requiredDocuments", activeDocuments[0]);
-      formData.append("requiredDocuments", activeDocuments[0]);
-    } else {
-      activeDocuments.forEach((doc) => {
-        formData.append("requiredDocuments", doc);
-      });
-    }
+    formData.append("requiredDocuments", JSON.stringify(activeDocuments));
 
     // -------------------------------------------------------------
     // Array 3: Eligibility Requirements
@@ -568,17 +578,11 @@ export default function AdminCreateOpportunityPage() {
     const activeEligibility = eligibilityList
       .map((e) => e.trim())
       .filter(Boolean);
-    if (activeEligibility.length === 0) {
-      formData.append("eligibility", "All eligible applicants");
-      formData.append("eligibility", "Enrolled students worldwide");
-    } else if (activeEligibility.length === 1) {
-      formData.append("eligibility", activeEligibility[0]);
-      formData.append("eligibility", activeEligibility[0]);
-    } else {
-      activeEligibility.forEach((req) => {
-        formData.append("eligibility", req);
-      });
-    }
+    const resolvedEligibility =
+      activeEligibility.length > 0
+        ? activeEligibility
+        : ["All eligible applicants", "Enrolled students worldwide"];
+    formData.append("eligibility", JSON.stringify(resolvedEligibility));
 
     // -------------------------------------------------------------
     // Logo File Attachment
@@ -625,7 +629,7 @@ export default function AdminCreateOpportunityPage() {
           logoCrop: savedCrop || undefined,
           category: category,
           gender: "all",
-          sourceStatus: "live",
+          sourceStatus: computedSourceStatus,
           organizationType: organizationType,
           status: publicationMode === "published" ? "active" : "draft",
           publicationStatus: publicationMode,
@@ -671,8 +675,15 @@ export default function AdminCreateOpportunityPage() {
 
         try {
           await apiEditOpportunity(editId, formData);
-        } catch {
-          // Silently proceed
+        } catch (apiErr: any) {
+          const errMsg =
+            apiErr?.response?.data?.message ||
+            apiErr?.response?.data?.error ||
+            apiErr?.message ||
+            "Failed to update opportunity on backend server.";
+          setFormError(errMsg);
+          setIsPublishing(false);
+          return;
         }
       } else {
         const newOpportunity: IOpportunity = {
@@ -684,7 +695,7 @@ export default function AdminCreateOpportunityPage() {
           logoCrop: savedCrop || undefined,
           category: category,
           gender: "all",
-          sourceStatus: "live",
+          sourceStatus: computedSourceStatus,
           organizationType: organizationType,
           status: publicationMode === "published" ? "active" : "draft",
           publicationStatus: publicationMode,
@@ -1152,7 +1163,7 @@ export default function AdminCreateOpportunityPage() {
                     >
                       {ORG_TYPES.map((type) => (
                         <option key={type} value={type}>
-                          {type}
+                          {formatOrganizationTypeLabel(type)}
                         </option>
                       ))}
                     </select>

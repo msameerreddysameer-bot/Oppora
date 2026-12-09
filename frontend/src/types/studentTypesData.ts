@@ -8,10 +8,10 @@ export type OpportunityorganizationType =
   | "government"
   | "private"
   | "university"
-  | "nGO"
+  | "ngo"
   | "start-up"
-  | "non-Profit"
-  | "international organisation";
+  | "non-profit"
+  | "international-organisation";
 
 export type PublicationStatus = "draft" | "published";
 
@@ -134,5 +134,3 @@ export interface DemoApplication {
 }
 
 export type IApplication = DemoApplication;
-
-

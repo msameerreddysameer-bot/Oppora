@@ -50,16 +50,26 @@ export const getUserApplicationsAndsearchAndfiltersSchema = z.object({
     .optional(),
 
   category: z
-    .enum([
-      "Scholarship",
-      "intership",
-      "hackathon",
-      "competition",
-      "fellowship",
-      "research",
-      "open-source",
-      "workshop",
-    ])
+    .preprocess(
+      (val) => {
+        if (typeof val !== "string") return val;
+        const lower = val.trim().toLowerCase();
+        if (lower === "scholarship") return "Scholarship";
+        if (lower === "internship") return "intership";
+        if (lower === "open source") return "open-source";
+        return lower;
+      },
+      z.enum([
+        "Scholarship",
+        "intership",
+        "hackathon",
+        "competition",
+        "fellowship",
+        "research",
+        "open-source",
+        "workshop",
+      ])
+    )
     .optional(),
   status: z
     .enum([

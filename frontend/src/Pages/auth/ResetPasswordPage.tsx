@@ -37,18 +37,18 @@ export default function ResetPasswordPage({
   const [resetState, setResetState] = useState<ResetState>("idle");
   const [errorMessage, setErrorMessage] = useState("");
 
+  const Navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token") || "";
+
   const handleBackToLogin = () => {
     if (onBackToLogin) {
       onBackToLogin();
       return;
     }
 
-    window.history.back();
+    Navigate("/login");
   };
-
-  const Navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") || "";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -67,12 +67,16 @@ export default function ResetPasswordPage({
       return;
     }
     try {
+      setResetState("submitting");
       await resetPassword(token, password);
       setResetState("success");
-      Navigate("/login");
-    } catch {
+    } catch (err: unknown) {
       setResetState("error");
-      setErrorMessage("We could not update your password. Please try again.");
+      const msg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message;
+      setErrorMessage(
+        msg || "We could not update your password. Please try again."
+      );
     }
 
     // try {
@@ -110,8 +114,7 @@ export default function ResetPasswordPage({
                     Create a new password
                   </h1>
                   <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-400 sm:text-base">
-                    Choose a strong password to secure your Oppora
-                    account.
+                    Choose a strong password to secure your Oppora account.
                   </p>
                 </div>
 
@@ -293,8 +296,8 @@ function SecurityPanel() {
           Your account security matters.
         </h2>
         <p className="mt-5 text-base leading-7 text-slate-400">
-          Create a password that keeps your Oppora account private
-          and protected.
+          Create a password that keeps your Oppora account private and
+          protected.
         </p>
         <div className="mt-8 flex flex-col gap-5 lg:mt-10">
           <SecurityPoint

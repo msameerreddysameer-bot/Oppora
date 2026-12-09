@@ -46,6 +46,7 @@ export const updateUserProfileDetailsSchema = z
     year: z.coerce.string(),
     skills: multipartArray,
     interests: multipartArray,
+    removeAvatar: z.union([z.boolean(), z.string()]),
   })
   .partial();
 

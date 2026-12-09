@@ -31,7 +31,7 @@ import {
 const CATEGORY_OPTIONS = [
   { label: "All Categories", value: "all" },
   { label: "Internship", value: "intership" }, // Matches backend database spelling
-  { label: "Scholarship", value: "scholarship" },
+  { label: "Scholarship", value: "Scholarship" },
   { label: "Hackathon", value: "hackathon" },
   { label: "Competition", value: "competition" },
   { label: "Fellowship", value: "fellowship" },
@@ -393,6 +393,10 @@ export default function MyApplicationsPage() {
   const [organizationType, setOrganizationType] = useState<string>("all");
   const [activeDropdown, setActiveDropdown] = useState<ActiveDropdown>(null);
   const [isSavingApp, setIsSavingApp] = useState(false);
+  const [statusCountsMap, setStatusCountsMap] = useState<Record<
+    string,
+    number
+  > | null>(null);
   const [itemToDelete, setItemToDelete] = useState<any | null>(null);
   const [toast, setToast] = useState<{
     message: string;
@@ -439,10 +443,22 @@ export default function MyApplicationsPage() {
         response?.data?.data?.totalResults ??
         results.length;
 
-      setApplications(Array.isArray(results) ? results : []);
+      const list = Array.isArray(results) ? results : [];
+      setApplications(list);
       setTotalResults(total);
       setPage(1);
-      setHasMore(results.length < total);
+      setHasMore(list.length < total);
+      if (statusFilter === "all") {
+        const nextCounts: Record<string, number> = {};
+        for (const s of statuses) {
+          nextCounts[s] = list.filter(
+            (app: any) =>
+              app.status?.toLowerCase().replace(/\s+/g, "-") ===
+              s.toLowerCase().replace(/\s+/g, "-")
+          ).length;
+        }
+        setStatusCountsMap(nextCounts);
+      }
     } catch (err: any) {
       if (
         err?.code === "ERR_NETWORK" ||
@@ -601,14 +617,21 @@ export default function MyApplicationsPage() {
 
   const counts = statuses.map((s) => ({
     status: s,
-    count: applications.filter(
-      (app: any) =>
-        app.status?.toLowerCase().replace(/\s+/g, "-") ===
-        s.toLowerCase().replace(/\s+/g, "-")
-    ).length,
+    count:
+      statusFilter === "all" || !statusCountsMap
+        ? applications.filter(
+            (app: any) =>
+              app.status?.toLowerCase().replace(/\s+/g, "-") ===
+              s.toLowerCase().replace(/\s+/g, "-")
+          ).length
+        : (statusCountsMap[s] ?? 0),
   }));
 
   async function updateStatus(id: string, newStatus: string) {
+    const existingApp = applications.find((a: any) => a._id === id);
+    const oldKey = existingApp?.status?.toLowerCase().replace(/\s+/g, "-");
+    const newKey = newStatus.toLowerCase().replace(/\s+/g, "-");
+
     // Optimistic UI update
     setApplications((current: any) =>
       current.map((application: any) =>
@@ -617,6 +640,18 @@ export default function MyApplicationsPage() {
           : application
       )
     );
+
+    if (oldKey && newKey && oldKey !== newKey) {
+      setStatusCountsMap((prev) =>
+        prev
+          ? {
+              ...prev,
+              [oldKey]: Math.max(0, (prev[oldKey] ?? 0) - 1),
+              [newKey]: (prev[newKey] ?? 0) + 1,
+            }
+          : prev
+      );
+    }
 
     try {
       await updateApplication(id, newStatus);
@@ -654,12 +689,28 @@ export default function MyApplicationsPage() {
     const appToDelete = itemToDelete;
     const appId = appToDelete._id;
     const appTitle = appToDelete.opportunityDetails?.title || "Application";
+    const deletedStatusKey = appToDelete.status
+      ?.toLowerCase()
+      .replace(/\s+/g, "-");
     setItemToDelete(null);
 
     // Optimistically remove from visible state
     setApplications((current: any) =>
       current.filter((app: any) => app._id !== appId)
     );
+    if (deletedStatusKey) {
+      setStatusCountsMap((prev) =>
+        prev
+          ? {
+              ...prev,
+              [deletedStatusKey]: Math.max(
+                0,
+                (prev[deletedStatusKey] ?? 0) - 1
+              ),
+            }
+          : prev
+      );
+    }
 
     // Schedule deletion in backend with 6-second undo window
     const timer = setTimeout(async () => {
@@ -687,6 +738,16 @@ export default function MyApplicationsPage() {
           pendingDeleteTimerRef.current = null;
         }
         setApplications((current: any) => [appToDelete, ...current]);
+        if (deletedStatusKey) {
+          setStatusCountsMap((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  [deletedStatusKey]: (prev[deletedStatusKey] ?? 0) + 1,
+                }
+              : prev
+          );
+        }
         setToast({
           message: `Restored "${appTitle}"`,
           type: "success",
@@ -736,7 +797,7 @@ export default function MyApplicationsPage() {
         </div>
 
         {/* Application Status Counter Summary Cards */}
-        {applications.length > 0 && (
+        {(applications.length > 0 || statusFilter !== "all") && (
           <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {counts.map(({ status: s, count }) => {
               const isSelected = statusFilter.toLowerCase() === s.toLowerCase();

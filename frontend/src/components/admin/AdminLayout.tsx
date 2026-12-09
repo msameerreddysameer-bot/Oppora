@@ -138,7 +138,7 @@ export default function AdminLayout({
   ];
 
   const displayName = profileName;
-  const displayEmail = user?.email || "admin@opportunityradar.org";
+  const displayEmail = user?.email || "admin@oppora.me";
   const displayAvatar = profileAvatar;
 
   const handleLogout = async () => {
@@ -305,8 +305,6 @@ export default function AdminLayout({
               })}
             </nav>
           </div>
-
-         
         </aside>
 
         {/* 3. Main Admin Content: p-5 on smaller screens, sm:p-7 on larger screens */}

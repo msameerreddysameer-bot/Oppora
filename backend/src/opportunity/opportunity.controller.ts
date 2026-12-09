@@ -14,7 +14,13 @@ import { isValidObjectId } from "mongoose";
 import { count } from "node:console";
 import { uploadOnCloudinary } from "../utils/cloudinary.ts";
 import { sendOpportunityPublishedEmails } from "../utils/email.service.ts";
-import { object } from "zod";
+import {
+  buildDraftOnlyMatch,
+  buildPublishedOnlyMatch,
+  buildSourceStatusMatch,
+  buildStatsStatusExpressions,
+  isOpportunityPublishedRecord,
+} from "./opportunityStatus.ts";
 
 const createOpportunity = asyncHandler(async (req, res) => {
   const validateData = createOpportunitySchema.safeParse(req.body ?? {});
@@ -49,29 +55,50 @@ const createOpportunity = asyncHandler(async (req, res) => {
     publicationStatus,
   } = validateData.data;
 
-  const organizationLogoLocalPath = req?.file?.path;
-
-  if (!organizationLogoLocalPath) {
-    throw new ApiError(400, "Organization logo is required");
-  }
-
-  const organizationLogo = await uploadOnCloudinary(organizationLogoLocalPath);
-
-  if (!organizationLogo) {
-    throw new ApiError(
-      500,
-      "something went wrong while uploading to cloudinary"
-    );
-  }
-
   const resolvedPublicationStatus =
     publicationStatus ?? (status === "active" ? "published" : "draft");
   const resolvedStatus =
     status ?? (resolvedPublicationStatus === "published" ? "active" : "draft");
   const shouldNotifyOnCreate = resolvedPublicationStatus === "published";
 
+  if (startDate && deadline && deadline < startDate) {
+    throw new ApiError(
+      400,
+      "Application deadline cannot be earlier than start date"
+    );
+  }
+
+  const organizationLogoLocalPath = req?.file?.path;
+  let resolvedLogoUrl = "";
+
+  if (organizationLogoLocalPath) {
+    const organizationLogo = await uploadOnCloudinary(
+      organizationLogoLocalPath
+    );
+
+    if (!organizationLogo) {
+      throw new ApiError(
+        500,
+        "something went wrong while uploading to cloudinary"
+      );
+    }
+
+    resolvedLogoUrl = organizationLogo.secure_url;
+  } else if (
+    typeof req.body?.organizationLogoUrl === "string" &&
+    req.body.organizationLogoUrl.trim() &&
+    !req.body.organizationLogoUrl.startsWith("data:")
+  ) {
+    resolvedLogoUrl = req.body.organizationLogoUrl.trim();
+  } else if (shouldNotifyOnCreate) {
+    throw new ApiError(400, "Organization logo is required");
+  }
+
+  const effectiveSourceStatus =
+    deadline && deadline < new Date() ? "expired" : sourceStatus;
+
   const opportunity = await Opportunity.create({
-    organizationLogo: organizationLogo.secure_url,
+    organizationLogo: resolvedLogoUrl,
     category,
     title,
     description,
@@ -85,7 +112,7 @@ const createOpportunity = asyncHandler(async (req, res) => {
     eligibilitySummary,
     benefitsSummary,
     location,
-    sourceStatus,
+    sourceStatus: effectiveSourceStatus,
     applicationUrl,
     benefits,
     educationLevel,
@@ -138,10 +165,31 @@ const editOpportunity = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Opportunity not found");
   }
 
+  const effectiveStartDate =
+    validateData.data.startDate ?? existingOpportunity.startDate;
+  const effectiveDeadline =
+    validateData.data.deadline ?? existingOpportunity.deadline;
+  if (
+    (validateData.data.startDate || validateData.data.deadline) &&
+    effectiveStartDate &&
+    effectiveDeadline &&
+    new Date(effectiveDeadline) < new Date(effectiveStartDate)
+  ) {
+    throw new ApiError(
+      400,
+      "Application deadline cannot be earlier than start date"
+    );
+  }
+
   const updateFields: Record<string, any> = {
     ...validateData.data,
     lastVerifiedAt: new Date(),
   };
+
+  if (validateData.data.deadline && !validateData.data.sourceStatus) {
+    updateFields.sourceStatus =
+      validateData.data.deadline < new Date() ? "expired" : "live";
+  }
 
   if (req.file) {
     const organizationLogoLocalPath = req.file?.path;
@@ -278,9 +326,13 @@ const searchAndFilterOpportunity = asyncHandler(async (req, res) => {
     organizationType,
     educationLevel,
     gender,
+    status,
+    publicationStatus,
   } = validateData.data;
 
   const skip = (page - 1) * limit;
+  const isAdminUser = (req as any).user?.role === "admin";
+  const now = new Date();
 
   const mustClauses = [];
   const filterClauses = [];
@@ -316,14 +368,6 @@ const searchAndFilterOpportunity = asyncHandler(async (req, res) => {
     });
   }
 
-  if (sourceStatus) {
-    filterClauses.push({
-      phrase: {
-        query: sourceStatus,
-        path: "sourceStatus",
-      },
-    });
-  }
   if (educationLevel) {
     filterClauses.push({
       phrase: {
@@ -377,6 +421,35 @@ const searchAndFilterOpportunity = asyncHandler(async (req, res) => {
       $search: searchStage,
     },
   ];
+
+  // Enforce publication visibility and date-based live/expired rules accurately
+  const postSearchAndClauses: Record<string, any>[] = [];
+
+  if (!isAdminUser) {
+    postSearchAndClauses.push(buildPublishedOnlyMatch());
+  } else {
+    if (publicationStatus === "published") {
+      postSearchAndClauses.push(buildPublishedOnlyMatch());
+    } else if (publicationStatus === "draft") {
+      postSearchAndClauses.push(buildDraftOnlyMatch());
+    }
+    if (status) {
+      postSearchAndClauses.push({ status });
+    }
+  }
+
+  if (sourceStatus) {
+    postSearchAndClauses.push(buildSourceStatusMatch(sourceStatus, now));
+  }
+
+  if (postSearchAndClauses.length > 0) {
+    pipeline.push({
+      $match:
+        postSearchAndClauses.length === 1
+          ? postSearchAndClauses[0]
+          : { $and: postSearchAndClauses },
+    });
+  }
 
   if (!queryTerm) {
     pipeline.push({
@@ -482,6 +555,11 @@ const getOpportunitiesById = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Opportunity not found");
   }
 
+  const isAdminUser = (req as any).user?.role === "admin";
+  if (!isAdminUser && !isOpportunityPublishedRecord(opportunity)) {
+    throw new ApiError(404, "Opportunity not found");
+  }
+
   res
     .status(200)
     .json(
@@ -490,6 +568,10 @@ const getOpportunitiesById = asyncHandler(async (req, res) => {
 });
 
 const getOpportunityStats = asyncHandler(async (req, res) => {
+  const now = new Date();
+  const { isExpiredExpr, isLiveExpr, isPublishedActiveExpr } =
+    buildStatsStatusExpressions(now);
+
   const [stats] = await Opportunity.aggregate([
     {
       $facet: {
@@ -500,11 +582,11 @@ const getOpportunityStats = asyncHandler(async (req, res) => {
           },
         ],
 
-        // 2. Overall Live Opportunities (sourceStatus: "live")
+        // 2. Overall Live Opportunities (based on deadline, startDate, and status)
         totalLive: [
           {
             $match: {
-              sourceStatus: "live",
+              $expr: isLiveExpr,
             },
           },
           {
@@ -512,11 +594,11 @@ const getOpportunityStats = asyncHandler(async (req, res) => {
           },
         ],
 
-        // 3. Overall Active/Open Opportunities (status: "active")
+        // 3. Overall Active/Published Opportunities
         totalActive: [
           {
             $match: {
-              status: "active",
+              $expr: isPublishedActiveExpr,
             },
           },
           {
@@ -524,12 +606,13 @@ const getOpportunityStats = asyncHandler(async (req, res) => {
           },
         ],
 
-        // 4. Overall Live and Active/Open Opportunities
+        // 4. Overall Live and Published/Active Opportunities
         totalLiveAndActive: [
           {
             $match: {
-              sourceStatus: "live",
-              status: "active",
+              $expr: {
+                $and: [isLiveExpr, isPublishedActiveExpr],
+              },
             },
           },
           {
@@ -537,11 +620,11 @@ const getOpportunityStats = asyncHandler(async (req, res) => {
           },
         ],
 
-        // 5. Overall Expired Opportunities (sourceStatus: "expired")
+        // 5. Overall Expired Opportunities (based on deadline or closed/expired status)
         totalExpired: [
           {
             $match: {
-              sourceStatus: "expired",
+              $expr: isExpiredExpr,
             },
           },
           {
@@ -562,22 +645,19 @@ const getOpportunityStats = asyncHandler(async (req, res) => {
               total: { $sum: 1 },
               live: {
                 $sum: {
-                  $cond: [{ $eq: ["$sourceStatus", "live"] }, 1, 0],
+                  $cond: [isLiveExpr, 1, 0],
                 },
               },
               active: {
                 $sum: {
-                  $cond: [{ $eq: ["$status", "active"] }, 1, 0],
+                  $cond: [isPublishedActiveExpr, 1, 0],
                 },
               },
               liveAndActive: {
                 $sum: {
                   $cond: [
                     {
-                      $and: [
-                        { $eq: ["$sourceStatus", "live"] },
-                        { $eq: ["$status", "active"] },
-                      ],
+                      $and: [isLiveExpr, isPublishedActiveExpr],
                     },
                     1,
                     0,

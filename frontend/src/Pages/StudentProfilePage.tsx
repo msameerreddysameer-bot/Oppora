@@ -34,6 +34,19 @@ const INITIAL_PROFILE: ProfileData = {
 
 const YEAR_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
 
+function dataURLtoFile(dataurl: string, filename: string): File {
+  const arr = dataurl.split(",");
+  const mimeMatch = arr[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : "image/png";
+  const bstr = atob(arr[1]);
+  let n = bstr.length;
+  const u8arr = new Uint8Array(n);
+  while (n--) {
+    u8arr[n] = bstr.charCodeAt(n);
+  }
+  return new File([u8arr], filename, { type: mime });
+}
+
 function TagEditor({
   label,
   tags,
@@ -340,6 +353,7 @@ export default function StudentProfilePage() {
   };
 
   const handleSaveCroppedAvatar = (croppedDataUrl: string) => {
+    setAvatarFile(dataURLtoFile(croppedDataUrl, "avatar.png"));
     setDraft((prev) => ({ ...prev, avatarUrl: croppedDataUrl }));
     setSaved((prev) => ({ ...prev, avatarUrl: croppedDataUrl }));
     setEditing(true); // Automatically open edit mode so "Save changes" is visible
@@ -350,13 +364,23 @@ export default function StudentProfilePage() {
     );
   };
 
-  const handleRemoveAvatar = () => {
+  const handleRemoveAvatar = async () => {
+    setAvatarFile(null);
     setSaved((prev) => ({ ...prev, avatarUrl: null }));
     setDraft((prev) => ({ ...prev, avatarUrl: null }));
     localStorage.removeItem("student_profile_avatar");
 
     // Notify listeners
     window.dispatchEvent(new Event("profile-avatar-updated"));
+
+    try {
+      const formData = new FormData();
+      formData.append("removeAvatar", "true");
+      await updateUserProfile(formData);
+      await refreshAuth();
+    } catch {
+      // Keep local removal; user can retry if offline
+    }
 
     setSavedNotice("Profile photo removed. Reverted to default avatar.");
     setTimeout(() => setSavedNotice(null), 3000);
@@ -536,10 +560,13 @@ export default function StudentProfilePage() {
                   Email address
                   <input
                     value={draft.email}
-                    disabled={!editing}
-                    onChange={(event) => update("email", event.target.value)}
-                    className={editing ? fieldClass : readClass}
+                    readOnly
+                    disabled
+                    className={`${readClass} cursor-not-allowed opacity-80`}
                   />
+                  <span className="text-[11px] font-normal text-slate-400">
+                    Your verified email address cannot be changed.
+                  </span>
                 </label>
               </div>
             </section>

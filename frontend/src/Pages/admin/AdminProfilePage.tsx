@@ -34,7 +34,7 @@ export default function AdminProfilePage() {
     cleanAvatarUrl(user?.profilePicture) ||
     null;
 
-  const email = user?.email || "admin@opportunityradar.org";
+  const email = user?.email || "admin@oppora.me";
 
   // Display State
   const [fullName, setFullName] = useState(initialName);
@@ -45,6 +45,7 @@ export default function AdminProfilePage() {
   const [editName, setEditName] = useState(initialName);
   const [editAvatar, setEditAvatar] = useState<string | null>(initialAvatar);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [removeAvatarRequested, setRemoveAvatarRequested] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -90,6 +91,7 @@ export default function AdminProfilePage() {
 
     // Keep the raw File object to send in multipart/form-data to the backend
     setAvatarFile(file);
+    setRemoveAvatarRequested(false);
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -105,6 +107,7 @@ export default function AdminProfilePage() {
     setEditName(fullName);
     setEditAvatar(avatarUrl);
     setAvatarFile(null);
+    setRemoveAvatarRequested(false);
     setIsEditing(true);
     setSaveSuccess(false);
   };
@@ -114,6 +117,7 @@ export default function AdminProfilePage() {
     setEditName(fullName);
     setEditAvatar(avatarUrl);
     setAvatarFile(null);
+    setRemoveAvatarRequested(false);
     setIsEditing(false);
     setSaveSuccess(false);
   };
@@ -136,6 +140,8 @@ export default function AdminProfilePage() {
       formData.append("FullName", finalName);
       if (avatarFile) {
         formData.append("avatar", avatarFile);
+      } else if (removeAvatarRequested) {
+        formData.append("removeAvatar", "true");
       }
 
       let backendAvatarUrl: string | null = null;
@@ -328,6 +334,7 @@ export default function AdminProfilePage() {
                       onClick={() => {
                         setEditAvatar(null);
                         setAvatarFile(null);
+                        setRemoveAvatarRequested(true);
                       }}
                       className="text-xs font-semibold text-rose-500 hover:text-rose-400 hover:underline cursor-pointer"
                     >
